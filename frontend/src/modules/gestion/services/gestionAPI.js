@@ -6,6 +6,7 @@ export const gestionAPI = {
   getCategoriasIncidencias: () => api.get('/gestion/incidencias/categorias'),
   getContextoIncidencias: () => api.get('/gestion/incidencias/contexto'),
   getUsuariosIncidencias: () => api.get('/gestion/incidencias/usuarios'),
+  getContextoUsuarioIncidencias: (userId) => api.get(`/gestion/incidencias/usuarios/${userId}/contexto`),
   getIncidencia: (id) => api.get(`/gestion/incidencias/${id}`),
   createIncidencia: (data) => api.post('/gestion/incidencias', data, {
     headers: { 'Content-Type': 'multipart/form-data' },

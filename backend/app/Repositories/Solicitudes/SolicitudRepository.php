@@ -190,16 +190,44 @@ class SolicitudRepository extends BaseRepository
         return $incident;
     }
 
-    public function getIncidentAssignableUsers(): array
+    public function getIncidentAssignableUsers(int $excludeUserId): array
     {
-        $stmt = $this->db->query("
-            SELECT Id, Nombres, Apellidos, EmailCorporativo
-            FROM gcp_usuarios
-            WHERE Estado = 1
-            ORDER BY Nombres ASC, Apellidos ASC
+        $stmt = $this->db->prepare("
+            SELECT u.Id, u.Nombres, u.Apellidos, u.EmailCorporativo
+            FROM gcp_usuarios u
+            LEFT JOIN gcp_cargos c ON c.Id = u.CargoId
+            LEFT JOIN gcp_roles r ON r.Id = COALESCE(u.RolId, c.RolId)
+            WHERE u.Estado = 1
+              AND u.Id <> :UsuarioId
+              AND LOWER(TRIM(COALESCE(c.Nombre, ''))) NOT LIKE 'conductor%'
+              AND LOWER(TRIM(COALESCE(c.Nombre, ''))) NOT LIKE 'taquill%'
+              AND LOWER(TRIM(COALESCE(r.Codigo, ''))) NOT LIKE 'conductor%'
+              AND LOWER(TRIM(COALESCE(r.Codigo, ''))) NOT LIKE 'taquill%'
+            ORDER BY u.Nombres ASC, u.Apellidos ASC
         ");
+        $stmt->execute([':UsuarioId' => $excludeUserId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function isIncidentAssignableUser(int $userId): bool
+    {
+        $stmt = $this->db->prepare("
+            SELECT 1
+            FROM gcp_usuarios u
+            LEFT JOIN gcp_cargos c ON c.Id = u.CargoId
+            LEFT JOIN gcp_roles r ON r.Id = COALESCE(u.RolId, c.RolId)
+            WHERE u.Id = :UsuarioId
+              AND u.Estado = 1
+              AND LOWER(TRIM(COALESCE(c.Nombre, ''))) NOT LIKE 'conductor%'
+              AND LOWER(TRIM(COALESCE(c.Nombre, ''))) NOT LIKE 'taquill%'
+              AND LOWER(TRIM(COALESCE(r.Codigo, ''))) NOT LIKE 'conductor%'
+              AND LOWER(TRIM(COALESCE(r.Codigo, ''))) NOT LIKE 'taquill%'
+            LIMIT 1
+        ");
+        $stmt->execute([':UsuarioId' => $userId]);
+
+        return (bool) $stmt->fetchColumn();
     }
 
     public function updateIncidencia(int $id, int $userId, array $data): bool

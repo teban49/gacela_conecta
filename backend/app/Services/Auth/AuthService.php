@@ -164,6 +164,7 @@ class AuthService
             'usuario' => $user['Usuario'] ?? null,
             'cedula' => $user['Cedula'] ?? null,
             'telefono' => $user['Telefono'],
+            'Area' => $user['Area'] ?? null,
             'fechaNacimiento' => $user['FechaNacimiento'] ?? null,
             'direccion' => $user['Direccion'] ?? null,
             'perfilConfirmado' => !empty($user['PerfilConfirmadoEn']),

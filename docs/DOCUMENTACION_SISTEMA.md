@@ -1091,11 +1091,19 @@ El módulo de Intranet proporciona herramientas de comunicación interna, incluy
 - `intranet_foro_respuestas` - Respuestas en el foro
 
 ### Funcionalidades Clave
-- Publicación de noticias con categorías y prioridades
+- Navegación agrupada por Comunicación, Documentos, Organización y Recursos, con las pestañas organizadas bajo cada sección
+- Noticias en tarjetas horizontales de dos columnas en pantallas amplias; publicaciones largas se expanden con “Ver más”
 - Sistema de documentos compartidos con control de acceso
 - Calendario de eventos con recordatorios
 - Foro de discusión con votación de respuestas
 - Estadísticas de visualización de contenido
+
+### Restricciones de Gestión de Calidad
+- `admin`, `gerencia` y `directivos` pueden consultar todas las áreas de Calidad.
+- `operaciones` puede consultar Mantenimiento y Torre de control; `vinculaciones`, Vinculaciones; `tesoreria`, Compras y proveedores; `rrhh`, Calidad; `usuario` y `usuario_pruebas`, Servicio al cliente.
+- Los demás roles solo pueden consultar Gestión humana.
+- `admin` y `directivos` pueden consultar todas las empresas; los demás usuarios solo las empresas asociadas a su perfil.
+- El rol `admin` puede gestionar documentos en todas las áreas. Un usuario cuyo cargo identifica a un jefe puede gestionarlos solo en el área correspondiente a su campo Área o a las áreas asignadas a su rol; se conserva el límite de empresas de su perfil.
 
 ---
 
@@ -1137,7 +1145,7 @@ El módulo de Gestión Tecnológica administra activos tecnológicos, mantenimie
 ### Funcionalidades Clave
 - Inventario de activos tecnológicos
 - Gestión de mantenimiento preventivo y correctivo
-- Sistema de incidencias tecnológicas
+- Sistema de incidencias tecnológicas; solo administradores pueden usar la pestaña **Terceros** para crear tickets a nombre de otro usuario con los datos de su perfil, excluyendo conductores y taquilleros
 - Control de licencias de software; asociar activos es opcional
 - Gestión de proveedores y contratos
 - Exportación de activos y mantenimientos a Excel, respetando los filtros aplicados

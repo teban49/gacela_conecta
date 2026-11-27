@@ -20,6 +20,11 @@ const incidentPriorityResponseTimes = {
 
 const GestionPage = () => {
   const { hasPermission, user } = useAuth();
+  const isAdmin = (user?.roles ?? []).some((role) => {
+    const code = typeof role === 'object' ? role.Codigo : role;
+    const name = typeof role === 'object' ? role.Nombre : '';
+    return ['admin', 'superadmin'].includes(code) || String(name).toLowerCase() === 'administrador';
+  });
   const hasAllCompanyAccess = (user?.roles ?? []).some((role) => {
     const code = typeof role === 'object' ? role.Codigo : role;
     const name = typeof role === 'object' ? role.Nombre : '';
@@ -33,7 +38,8 @@ const GestionPage = () => {
     ? items
     : items.filter((company) => assignedCompanyIds.has(String(company.Id)));
   const canViewAllManagement = hasPermission('gestion.ver');
-  const canViewIncidents = canViewAllManagement || hasPermission('gestion.incidencias.ver');
+  const canViewIncidents = isAdmin || canViewAllManagement || hasPermission('gestion.incidencias.ver');
+  const canCreateForThirdParties = isAdmin && canViewIncidents;
   const [activeTab, setActiveTab] = useState(() => (
     hasPermission('gestion.ver') ? 'activos' : 'incidencias'
   ));
@@ -74,6 +80,11 @@ const GestionPage = () => {
   const [actionMessage, setActionMessage] = useState('');
   const [incidencias, setIncidencias] = useState([]);
   const [categoriasIncidencias, setCategoriasIncidencias] = useState([]);
+  const [incidentUsers, setIncidentUsers] = useState([]);
+  const [thirdPartyUserId, setThirdPartyUserId] = useState('');
+  const [thirdPartyContext, setThirdPartyContext] = useState(null);
+  const [thirdPartyContextLoading, setThirdPartyContextLoading] = useState(false);
+  const [thirdPartyContextError, setThirdPartyContextError] = useState('');
   const [showIncidentForm, setShowIncidentForm] = useState(false);
   const [selectedIncident, setSelectedIncident] = useState(null);
   const [closingIncident, setClosingIncident] = useState(false);
@@ -133,6 +144,9 @@ const GestionPage = () => {
             gestionAPI.getIncidencias(),
             gestionAPI.getCategoriasIncidencias(),
             gestionAPI.getContextoIncidencias(),
+            canCreateForThirdParties && activeTab === 'terceros'
+              ? gestionAPI.getUsuariosIncidencias()
+              : Promise.resolve(null),
           ])
         : Promise.resolve(null);
       const managementRequests = canViewAllManagement
@@ -150,16 +164,19 @@ const GestionPage = () => {
       const [incidentData, managementData, myAssetsResponse] = await Promise.all([incidentRequests, managementRequests, myAssetsRequest]);
       const ownAssets = myAssetsResponse?.data?.data ?? [];
       setMisActivos(ownAssets);
-      setIncidentForm((current) => ({
-        ...current,
-        ActivoId: ownAssets.some((asset) => String(asset.Id) === current.ActivoId)
-          ? current.ActivoId
-          : (ownAssets.length === 1 ? String(ownAssets[0].Id) : ''),
-      }));
+      if (activeTab !== 'terceros') {
+        setIncidentForm((current) => ({
+          ...current,
+          ActivoId: ownAssets.some((asset) => String(asset.Id) === current.ActivoId)
+            ? current.ActivoId
+            : (ownAssets.length === 1 ? String(ownAssets[0].Id) : ''),
+        }));
+      }
       if (incidentData) {
-        const [incidentsResponse, incidentCategoriesResponse, incidentContextResponse] = incidentData;
+        const [incidentsResponse, incidentCategoriesResponse, incidentContextResponse, incidentUsersResponse] = incidentData;
         setIncidencias(incidentsResponse.data?.data ?? []);
         setCategoriasIncidencias(incidentCategoriesResponse.data?.data ?? []);
+        setIncidentUsers(incidentUsersResponse?.data?.data ?? []);
         const context = incidentContextResponse.data?.data ?? { Ubicacion: '', Empresas: [] };
         setIncidentContext(context);
         setIncidentForm((current) => ({
@@ -167,7 +184,9 @@ const GestionPage = () => {
           CategoriaId: current.CategoriaId || (incidentCategoriesResponse.data?.data?.[0]?.Id
             ? String(incidentCategoriesResponse.data.data[0].Id)
             : ''),
-          EmpresaId: context.Empresas.length === 1 ? String(context.Empresas[0].Id) : current.EmpresaId,
+          EmpresaId: activeTab !== 'terceros' && context.Empresas.length === 1
+            ? String(context.Empresas[0].Id)
+            : current.EmpresaId,
         }));
       }
       if (!managementData) return;
@@ -212,6 +231,47 @@ const GestionPage = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (activeTab !== 'terceros' || !canCreateForThirdParties || !thirdPartyUserId) {
+      setThirdPartyContext(null);
+      setThirdPartyContextError('');
+      setThirdPartyContextLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setThirdPartyContext(null);
+    setThirdPartyContextError('');
+    setThirdPartyContextLoading(true);
+    gestionAPI.getContextoUsuarioIncidencias(thirdPartyUserId)
+      .then((response) => {
+        if (cancelled) return;
+        const context = response.data?.data ?? null;
+        if (!context) {
+          setThirdPartyContextError('No se recibieron los datos del perfil seleccionado.');
+          return;
+        }
+        setThirdPartyContext(context);
+        setIncidentForm((current) => ({
+          ...current,
+          EmpresaId: context.Empresas?.length === 1 ? String(context.Empresas[0].Id) : '',
+          ActivoId: context.Activos?.length === 1 ? String(context.Activos[0].Id) : '',
+        }));
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setThirdPartyContextError(error.response?.data?.message || 'No se pudo cargar el perfil del usuario seleccionado.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setThirdPartyContextLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, canCreateForThirdParties, thirdPartyUserId]);
 
   const filteredActivos = activos.filter(a => {
     const matchesSearch = (a.CategoriaNombre ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -496,13 +556,17 @@ const GestionPage = () => {
     event.preventDefault();
     setIncidentSaving(true);
     setIncidentError('');
+    const creatingForThirdParty = activeTab === 'terceros';
+    const formContext = creatingForThirdParty ? thirdPartyContext : incidentContext;
+    const formAssets = creatingForThirdParty ? (thirdPartyContext?.Activos ?? []) : misActivos;
     const body = new FormData();
     body.append('CategoriaId', String(Number(incidentForm.CategoriaId)));
     if (incidentForm.Subcategoria) body.append('Subcategoria', incidentForm.Subcategoria);
     body.append('Titulo', incidentForm.Titulo.trim());
     body.append('Descripcion', incidentForm.Descripcion.trim());
-    if (incidentContext.Empresas.length > 1) body.append('EmpresaId', incidentForm.EmpresaId);
-    if (misActivos.length > 0) body.append('ActivoId', incidentForm.ActivoId);
+    if (creatingForThirdParty) body.append('SolicitanteId', thirdPartyUserId);
+    if (formContext?.Empresas.length > 1 || creatingForThirdParty) body.append('EmpresaId', incidentForm.EmpresaId);
+    if (formAssets.length > 0) body.append('ActivoId', incidentForm.ActivoId);
     if (incidentForm.Adjunto) body.append('Adjunto', incidentForm.Adjunto);
     try {
       await gestionAPI.createIncidencia(body);
@@ -510,7 +574,12 @@ const GestionPage = () => {
         ...current,
         Titulo: '',
         Descripcion: '',
-        EmpresaId: incidentContext.Empresas.length === 1 ? String(incidentContext.Empresas[0].Id) : '',
+        EmpresaId: creatingForThirdParty
+          ? (formContext?.Empresas.length === 1 ? String(formContext.Empresas[0].Id) : '')
+          : (incidentContext.Empresas.length === 1 ? String(incidentContext.Empresas[0].Id) : ''),
+        ActivoId: creatingForThirdParty
+          ? (formAssets.length === 1 ? String(formAssets[0].Id) : '')
+          : (misActivos.length === 1 ? String(misActivos[0].Id) : ''),
         Adjunto: null,
       }));
       setShowIncidentForm(false);
@@ -858,12 +927,28 @@ const GestionPage = () => {
     </div>
   );
 
-  const renderIncidencias = () => (
-    <div className="space-y-6">
+  const renderIncidencias = () => {
+    const creatingForThirdParty = activeTab === 'terceros';
+    const assignableIncidentUsers = incidentUsers.filter((incidentUser) => Number(incidentUser.Id) !== Number(user?.id));
+    const formContext = creatingForThirdParty
+      ? (thirdPartyContext ?? { Ubicacion: '', Empresas: [], Activos: [] })
+      : incidentContext;
+    const formAssets = creatingForThirdParty ? (thirdPartyContext?.Activos ?? []) : misActivos;
+    const formContextReady = !creatingForThirdParty
+      || (Boolean(thirdPartyUserId) && Boolean(thirdPartyContext) && !thirdPartyContextLoading);
+
+    return (
+      <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-800">Tickets de incidencias</h2>
-          <p className="mt-1 text-sm text-slate-600">Reporta un problema tecnológico y consulta su seguimiento.</p>
+          <h2 className="text-2xl font-bold text-slate-800">
+            {creatingForThirdParty ? 'Incidencias de terceros' : 'Tickets de incidencias'}
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            {creatingForThirdParty
+              ? 'Registra una incidencia en nombre de otro usuario usando los datos de su perfil.'
+              : 'Reporta un problema tecnológico y consulta su seguimiento.'}
+          </p>
         </div>
         <button
           onClick={() => { setIncidentError(''); setShowIncidentForm((visible) => !visible); }}
@@ -879,10 +964,51 @@ const GestionPage = () => {
       {showIncidentForm && (
         <form onSubmit={handleCreateIncident} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div>
-            <h3 className="text-lg font-bold text-slate-800">Crear ticket</h3>
+            <h3 className="text-lg font-bold text-slate-800">
+              {creatingForThirdParty ? 'Crear ticket para otro usuario' : 'Crear ticket'}
+            </h3>
             <p className="mt-1 text-sm text-slate-600">El número de ticket y su estado inicial se asignarán automáticamente.</p>
           </div>
-          {incidentContext.Empresas.length === 0 && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Tu usuario no tiene una empresa asignada; contacta a un administrador para poder crear tickets.</div>}
+          {creatingForThirdParty && (
+            <div className="space-y-3">
+              <label className="block text-sm font-semibold text-slate-700">
+                Usuario solicitante <span className="text-red-600">*</span>
+                <select
+                  required
+                  value={thirdPartyUserId}
+                  onChange={(event) => {
+                    const userId = event.target.value;
+                    setThirdPartyUserId(userId);
+                    setThirdPartyContext(null);
+                    setThirdPartyContextLoading(Boolean(userId));
+                    setThirdPartyContextError('');
+                    setIncidentForm((current) => ({ ...current, EmpresaId: '', ActivoId: '' }));
+                  }}
+                  className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3"
+                >
+                  <option value="">Selecciona un usuario</option>
+                  {assignableIncidentUsers.map((incidentUser) => (
+                    <option key={incidentUser.Id} value={incidentUser.Id}>
+                      {[incidentUser.Nombres, incidentUser.Apellidos].filter(Boolean).join(' ')}
+                      {incidentUser.EmailCorporativo ? ` · ${incidentUser.EmailCorporativo}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {thirdPartyContextLoading && <p className="text-sm text-slate-500">Cargando perfil y activos asignados...</p>}
+              {thirdPartyContextError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{thirdPartyContextError}</p>}
+              {assignableIncidentUsers.length === 0 && <p className="text-sm text-amber-700">No hay otros usuarios activos disponibles.</p>}
+            </div>
+          )}
+          {formContextReady ? (
+            <>
+          {formContext.Empresas.length === 0 && (
+            <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              {creatingForThirdParty
+                ? 'El usuario seleccionado no tiene una empresa activa asignada.'
+                : 'Tu usuario no tiene una empresa asignada; contacta a un administrador para poder crear tickets.'}
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-sm font-semibold text-slate-700">
               Categoría <span className="text-red-600">*</span>
@@ -942,28 +1068,28 @@ const GestionPage = () => {
               />
             </label>
             <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
-              Ubicación del usuario
-              <input value={incidentContext.Ubicacion || 'No hay ubicación registrada en el perfil'} readOnly className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-600" />
+              Ubicación del perfil
+              <input value={formContext.Ubicacion || 'No hay ubicación registrada en el perfil'} readOnly className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-600" />
             </label>
-            {incidentContext.Empresas.length > 1 ? (
+            {formContext.Empresas.length > 1 ? (
               <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
                 Empresa <span className="text-red-600">*</span>
                 <select required value={incidentForm.EmpresaId} onChange={(event) => setIncidentForm({ ...incidentForm, EmpresaId: event.target.value })} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3">
                   <option value="">Selecciona una empresa</option>
-                  {incidentContext.Empresas.map((company) => <option key={company.Id} value={company.Id}>{company.Nombre}</option>)}
+                  {formContext.Empresas.map((company) => <option key={company.Id} value={company.Id}>{company.Nombre}</option>)}
                 </select>
               </label>
             ) : (
               <div className="text-sm text-slate-700 sm:col-span-2">
-                <span className="font-semibold">Empresa:</span> {incidentContext.Empresas[0]?.Nombre || 'Sin empresa asignada'}
+                <span className="font-semibold">Empresa:</span> {formContext.Empresas[0]?.Nombre || 'Sin empresa asignada'}
               </div>
             )}
             <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
-              Activo {misActivos.length > 0 && <span className="text-red-600">*</span>}
-              {misActivos.length > 0 ? (
+              Activo {formAssets.length > 0 && <span className="text-red-600">*</span>}
+              {formAssets.length > 0 ? (
                 <select required value={incidentForm.ActivoId} onChange={(event) => setIncidentForm({ ...incidentForm, ActivoId: event.target.value })} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3">
                   <option value="">Selecciona el activo afectado</option>
-                  {misActivos.map((asset) => (
+                  {formAssets.map((asset) => (
                     <option key={asset.Id} value={asset.Id}>
                       {asset.CodigoInventario} - {asset.CategoriaNombre}{asset.Marca ? ` ${asset.Marca}` : ''}{asset.Modelo ? ` ${asset.Modelo}` : ''}
                     </option>
@@ -989,10 +1115,14 @@ const GestionPage = () => {
           </div>
           {categoriasIncidencias.length === 0 && <p className="text-sm text-red-700">No hay categorías activas para registrar el ticket.</p>}
           <div className="flex justify-end">
-            <button type="submit" disabled={incidentSaving || categoriasIncidencias.length === 0 || incidentContext.Empresas.length === 0 || (incidentContext.Empresas.length > 1 && !incidentForm.EmpresaId) || (misActivos.length > 0 && !incidentForm.ActivoId)} className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-5 py-3 font-semibold text-white hover:bg-green-700 disabled:opacity-50">
-              <Send size={16} /> {incidentSaving ? 'Creando...' : 'Crear ticket'}
+            <button type="submit" disabled={incidentSaving || !formContextReady || categoriasIncidencias.length === 0 || formContext.Empresas.length === 0 || (formContext.Empresas.length > 1 && !incidentForm.EmpresaId) || (formAssets.length > 0 && !incidentForm.ActivoId)} className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-5 py-3 font-semibold text-white hover:bg-green-700 disabled:opacity-50">
+              <Send size={16} /> {incidentSaving ? 'Creando...' : creatingForThirdParty ? 'Crear ticket para usuario' : 'Crear ticket'}
             </button>
           </div>
+            </>
+          ) : !thirdPartyContextLoading && !thirdPartyContextError ? (
+            <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">Selecciona un usuario para cargar los datos de su perfil.</p>
+          ) : null}
         </form>
       )}
 
@@ -1057,7 +1187,8 @@ const GestionPage = () => {
         </table>
       </div>
     </div>
-  );
+    );
+  };
 
   const renderLicencias = () => (
     <div className="space-y-6">
@@ -1129,7 +1260,7 @@ const GestionPage = () => {
         <p className="text-slate-600">Administración de activos tecnológicos, mantenimientos e incidencias</p>
       </div>
 
-      <div className="flex gap-4 mb-6">
+      <div className="flex flex-wrap gap-4 mb-6">
         {canViewAllManagement && (
           <>
             <button
@@ -1174,6 +1305,21 @@ const GestionPage = () => {
             Incidencias
           </button>
         )}
+        {canCreateForThirdParties && (
+          <button
+            onClick={() => {
+              setActiveTab('terceros');
+              setShowIncidentForm(true);
+              setIncidentError('');
+            }}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl font-semibold transition ${
+              activeTab === 'terceros' ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            <UserPlus size={18} />
+            Terceros
+          </button>
+        )}
         {canViewAllManagement && (
           <button
             onClick={() => setActiveTab('licencias')}
@@ -1197,6 +1343,7 @@ const GestionPage = () => {
               misactivos: 'Buscar entre mis activos...',
               mantenimiento: 'Buscar por activo, empresa o período...',
               incidencias: 'Buscar por ticket, título o solicitante...',
+              terceros: 'Buscar por ticket, título o solicitante...',
               licencias: 'Buscar por software, empresa, área o activo...',
             }[activeTab]}
             value={searchTerm}
@@ -1233,7 +1380,7 @@ const GestionPage = () => {
               )}
             </div>
           )}
-          {activeTab === 'incidencias' && renderIncidencias()}
+          {(activeTab === 'incidencias' || (canCreateForThirdParties && activeTab === 'terceros')) && renderIncidencias()}
           {canViewAllManagement && activeTab === 'licencias' && renderLicencias()}
         </>
       )}

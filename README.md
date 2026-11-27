@@ -128,6 +128,8 @@ La aplicación estará disponible en `http://localhost:5173`.
 
 Los archivos de capacitación y los catálogos que los muestran se mantienen en `frontend/public/media/intranet/`. Después de iniciar Vite, esos archivos se sirven desde `/media/intranet/`.
 
+- **Navegación de Intranet:** las pestañas están agrupadas en Comunicación, Documentos, Organización y Recursos; los enlaces profundos existentes siguen seleccionando la pestaña correspondiente.
+- **Noticias:** se muestran en tarjetas horizontales de dos columnas en pantallas amplias; las publicaciones largas se recortan y pueden expandirse con **Ver más**.
 - **Píldoras GIS, PXP, FICS, Ofima y Frixo:** guarda los videos en `frontend/public/media/intranet/pildoras/<plataforma>/` y registra cada video en `frontend/public/media/intranet/pildoras/videos.json`. Cada elemento usa `titulo`, `archivo` y, opcionalmente, `descripcion`; `archivo` debe ser el nombre del video dentro de la carpeta de esa plataforma. Los videos grandes se excluyen de Git; el catálogo JSON sí se versiona y los videos deben copiarse al entorno de despliegue.
 - **Links de aplicativos:** guarda las imágenes en `frontend/public/media/intranet/aplicativos/images/` y configura título, URL e imagen en `frontend/public/media/intranet/aplicativos/links.json`. Las imágenes actuales son `pxp_flota.png`, `pxp_expreso.png`, `pxp_rapido.png`, `fics.png`, `ams.png`, `pag_flota.png`, `micom.png`, `prosegur.png` y `sgt.png`.
 - **Formatos:** se administran desde la pestaña Formatos de Intranet, por empresa y categoría (`gestion humana`, `compras`, `servicio al cliente` y `sistemas`). Los archivos y el catálogo se guardan en `frontend/public/media/intranet/formatos/`.
@@ -137,9 +139,12 @@ Los archivos de capacitación y los catálogos que los muestran se mantienen en 
 
 Los catálogos JSON se actualizan automáticamente al agregar o borrar formatos, documentación o manuales desde Intranet; solo los administradores pueden realizar esas acciones. Los botones Ver abren los PDF en el visor flotante de Intranet. Los documentos de Calidad también se administran desde su pestaña y continúan protegidos por autenticación y permisos de empresa/área. Evita guardar archivos secretos en `public`, ya que todo su contenido es accesible desde el navegador.
 
+En Gestión de Calidad, el administrador puede editar cualquier área. Los usuarios cuyo cargo los identifica como jefes pueden cargar o eliminar documentos solo en el área correspondiente a su perfil/rol y dentro de las empresas permitidas.
+
 ## Gestión Tecnológica
 
 - Los tickets siguen el flujo **Nuevo → Pendiente → Cerrado**; no hay una transición automática por tiempo.
+- Los administradores tienen una pestaña **Terceros** para crear incidencias en nombre de otros usuarios usando la empresa, ubicación y activos de su perfil; no permite seleccionar conductores ni taquilleros.
 - Los SLA se calculan por prioridad: baja, 1 mes; media, 21 días; alta, 14 días; crítica, 7 días. Los tickets abiertos vencidos se resaltan en rojo.
 - Los activos y mantenimientos se pueden exportar a Excel con los filtros de búsqueda/agencia aplicados.
 - Asociar activos a una licencia es opcional.

@@ -55,7 +55,17 @@ class UserRepository extends BaseRepository
 
     public function getById(int $id): ?array
     {
-        return $this->findById($id);
+        $stmt = $this->db->prepare("
+            SELECT u.*, c.Nombre AS CargoNombre
+            FROM {$this->table} u
+            LEFT JOIN gcp_cargos c ON c.Id = u.CargoId
+            WHERE u.Id = :Id
+            LIMIT 1
+        ");
+        $stmt->execute([':Id' => $id]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $user ?: null;
     }
 
     public function getUserRoles(int $userId): array

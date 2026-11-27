@@ -144,9 +144,10 @@ class IntranetController
 
     public function uploadCalidadDocumento(int $companyId, string $area): void
     {
-        $this->authorizeCalidadAdmin($companyId);
+        $area = rawurldecode($area);
+        $this->authorizeCalidadManager($companyId, $area);
         $categoria = is_string($_POST['Categoria'] ?? null) ? $_POST['Categoria'] : '';
-        $result = $this->service->uploadCalidadDocumento($companyId, rawurldecode($area), $categoria, $_FILES['Archivo'] ?? null);
+        $result = $this->service->uploadCalidadDocumento($companyId, $area, $categoria, $_FILES['Archivo'] ?? null);
 
         if (!$result['success']) {
             Response::error($result['message'], [], $result['status'] ?? 400);
@@ -156,9 +157,10 @@ class IntranetController
 
     public function eliminarCalidadDocumento(int $companyId, string $area, string $filename): void
     {
-        $this->authorizeCalidadAdmin($companyId);
+        $area = rawurldecode($area);
+        $this->authorizeCalidadManager($companyId, $area);
         $categoria = is_string($_GET['Categoria'] ?? null) ? $_GET['Categoria'] : '';
-        $result = $this->service->deleteCalidadDocumento($companyId, rawurldecode($area), $categoria, rawurldecode($filename));
+        $result = $this->service->deleteCalidadDocumento($companyId, $area, $categoria, rawurldecode($filename));
 
         if (!$result['success']) {
             Response::error($result['message'], [], $result['status'] ?? 400);
@@ -172,11 +174,11 @@ class IntranetController
             || $this->service->userBelongsToCompany((int) ($user['id'] ?? 0), $companyId);
     }
 
-    private function authorizeCalidadAdmin(int $companyId): void
+    private function authorizeCalidadManager(int $companyId, string $area): void
     {
         $user = Auth::user();
-        if (!$user || !RoleAccess::isAdmin($user)) {
-            Response::forbidden('Solo el administrador puede gestionar los documentos de Calidad.');
+        if (!$user || !RoleAccess::canManageCalidadArea($user, $area)) {
+            Response::forbidden('Solo el administrador o el jefe autorizado para esta área puede gestionar estos documentos.');
         }
         if (!$this->canAccessCompany($user, $companyId)) {
             Response::forbidden('No tienes acceso a los documentos de esta empresa.');

@@ -42,6 +42,10 @@ Router::get('/api/v1/gestion/incidencias/usuarios', function () {
     (new IncidenciaController())->assignableUsers();
 }, ['jwt', 'gestion.administrar_incidencias']);
 
+Router::get('/api/v1/gestion/incidencias/usuarios/{usuarioId}/contexto', function (int $usuarioId) {
+    (new IncidenciaController())->assignableUserContext($usuarioId);
+}, ['jwt', 'gestion.administrar_incidencias']);
+
 Router::get('/api/v1/gestion/incidencias', function () {
     (new IncidenciaController())->index();
 }, ['jwt', 'gestion.incidencias.ver']);

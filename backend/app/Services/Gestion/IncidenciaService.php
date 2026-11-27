@@ -36,9 +36,9 @@ class IncidenciaService
         return $this->categoryRepository->getActive();
     }
 
-    public function getAssignableUsers(): array
+    public function getAssignableUsers(int $excludeUserId): array
     {
-        return $this->repository->getIncidentAssignableUsers();
+        return $this->repository->getIncidentAssignableUsers($excludeUserId);
     }
 
     public function getContext(int $userId): array
@@ -46,8 +46,28 @@ class IncidenciaService
         return $this->repository->getIncidentContext($userId);
     }
 
+    public function getAssignableUserContext(int $userId): ?array
+    {
+        if (!$this->repository->isIncidentAssignableUser($userId)) {
+            return null;
+        }
+
+        $context = $this->getContext($userId);
+        $context['Activos'] = (new ActivoRepository())->getByAssignee($userId);
+
+        return $context;
+    }
+
     public function create(int $requesterId, array $data, ?array $attachment): array
     {
+        if (!$this->repository->isIncidentAssignableUser($requesterId)) {
+            return [
+                'success' => false,
+                'errors' => ['SolicitanteId' => ['Selecciona un usuario activo.']],
+                'message' => 'No se puede crear el ticket para ese usuario.',
+            ];
+        }
+
         $context = $this->getContext($requesterId);
         $companies = $context['Empresas'];
         if (!$companies) {

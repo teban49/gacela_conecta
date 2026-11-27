@@ -69,6 +69,8 @@ class JwtMiddleware
             'email' => $user['EmailCorporativo'],
             'nombres' => $user['Nombres'],
             'apellidos' => $user['Apellidos'],
+            'CargoNombre' => $user['CargoNombre'] ?? '',
+            'Area' => $user['Area'] ?? '',
             'roles' => $userRoles,
             'permissions' => $permissions
         ]);

@@ -3,7 +3,7 @@
 namespace App\Core;
 
 /**
- * Reglas de acceso por rol para la intranet (solo lectura salvo el administrador).
+ * Reglas de acceso por rol para la intranet y documentos de Calidad.
  */
 class RoleAccess
 {
@@ -23,6 +23,18 @@ class RoleAccess
         'rrhh' => ['calidad'],
         'usuario' => ['servicio-cliente'],
         'usuario_pruebas' => ['servicio-cliente'],
+    ];
+
+    private const QUALITY_AREA_ALIASES = [
+        'vinculaciones' => ['vinculacion'],
+        'mantenimiento' => [],
+        'torre-control' => ['torre control', 'torre de control'],
+        'calidad' => [],
+        'tecnologia' => ['sistemas', 'informatica'],
+        'gerencia' => [],
+        'servicio-cliente' => ['servicio cliente', 'servicio al cliente', 'atencion al cliente'],
+        'gestion-humana' => ['gestion humana', 'recursos humanos', 'rrhh'],
+        'compras-proveedores' => ['compras', 'compras y proveedores', 'proveedores', 'tesoreria'],
     ];
 
     public static function roleCodes(?array $user): array
@@ -55,6 +67,7 @@ class RoleAccess
         foreach ($roles as $role) {
             $areas = array_merge($areas, self::AREAS_BY_ROLE[$role] ?? []);
         }
+        $areas = array_merge($areas, self::managerCalidadAreas($user));
         return array_values(array_unique($areas));
     }
 
@@ -62,5 +75,81 @@ class RoleAccess
     {
         $areas = self::calidadAreas($user);
         return $areas === null || in_array($area, $areas, true);
+    }
+
+    public static function canManageCalidadArea(?array $user, string $area): bool
+    {
+        if (self::isAdmin($user)) {
+            return true;
+        }
+
+        return in_array($area, self::managerCalidadAreas($user), true);
+    }
+
+    private static function managerCalidadAreas(?array $user): array
+    {
+        $cargoName = (string) ($user['CargoNombre'] ?? '');
+        if (stripos($cargoName, 'jefe') === false) {
+            return [];
+        }
+
+        $profileArea = self::normalizeArea((string) ($user['Area'] ?? ''));
+        $areas = self::qualityAreaIdsForValue($profileArea);
+        if ($areas) {
+            return $areas;
+        }
+
+        $areas = self::qualityAreaIdsForValue(self::normalizeArea($cargoName));
+        if ($areas) {
+            return $areas;
+        }
+        if ($profileArea !== '') {
+            return [];
+        }
+
+        foreach (self::roleCodes($user) as $role) {
+            $areas = array_merge($areas, self::AREAS_BY_ROLE[$role] ?? []);
+        }
+
+        return array_values(array_unique($areas));
+    }
+
+    private static function qualityAreaIdsForValue(string $value): array
+    {
+        if ($value === '') {
+            return [];
+        }
+
+        $areas = [];
+        foreach (self::QUALITY_AREA_ALIASES as $areaId => $aliases) {
+            foreach (array_merge([$areaId], $aliases) as $alias) {
+                if (str_contains($value, self::normalizeArea($alias))) {
+                    $areas[] = $areaId;
+                    break;
+                }
+            }
+        }
+        if (str_contains($value, 'operaciones')) {
+            $areas = array_merge($areas, ['mantenimiento', 'torre-control']);
+        }
+        if (str_contains($value, 'rrhh') || str_contains($value, 'recursos humanos')) {
+            $areas[] = 'calidad';
+        }
+
+        return array_values(array_unique($areas));
+    }
+
+    private static function normalizeArea(string $value): string
+    {
+        $value = strtolower(trim($value));
+        return strtr($value, [
+            'á' => 'a',
+            'é' => 'e',
+            'í' => 'i',
+            'ó' => 'o',
+            'ú' => 'u',
+            'ü' => 'u',
+            'ñ' => 'n',
+        ]);
     }
 }

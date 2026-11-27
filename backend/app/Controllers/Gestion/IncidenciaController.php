@@ -43,7 +43,36 @@ class IncidenciaController
 
     public function assignableUsers(): void
     {
-        Response::success($this->service->getAssignableUsers(), 'Usuarios asignables obtenidos correctamente.');
+        if (!PermissionMiddleware::isAdministrator()) {
+            Response::forbidden('Solo los administradores pueden crear incidencias para otros usuarios.');
+            return;
+        }
+
+        $user = $this->authenticatedUser();
+        Response::success(
+            $this->service->getAssignableUsers((int) $user['id']),
+            'Usuarios asignables obtenidos correctamente.'
+        );
+    }
+
+    public function assignableUserContext(int $userId): void
+    {
+        if (!PermissionMiddleware::isAdministrator()) {
+            Response::forbidden('Solo los administradores pueden consultar perfiles para crear incidencias.');
+            return;
+        }
+        if ((int) ($this->authenticatedUser()['id'] ?? 0) === $userId) {
+            Response::forbidden('Selecciona otro usuario para crear una incidencia desde la pestaña Terceros.');
+            return;
+        }
+
+        $context = $this->service->getAssignableUserContext($userId);
+        if ($context === null) {
+            Response::notFound('El usuario seleccionado no está activo o no existe.');
+            return;
+        }
+
+        Response::success($context, 'Perfil del usuario obtenido correctamente.');
     }
 
     public function show(int $id): void
@@ -71,6 +100,24 @@ class IncidenciaController
         if (!$data && str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
             $data = Request::json();
         }
+        $requesterId = (int) $user['id'];
+        if (array_key_exists('SolicitanteId', $data)) {
+            if (!PermissionMiddleware::isAdministrator()) {
+                Response::forbidden('Solo los administradores pueden crear incidencias para otros usuarios.');
+                return;
+            }
+            $targetUserId = filter_var($data['SolicitanteId'], FILTER_VALIDATE_INT);
+            if ($targetUserId === false || $targetUserId < 1) {
+                Response::validationError(['SolicitanteId' => ['Selecciona un usuario válido.']], 'Revisa el usuario seleccionado.');
+                return;
+            }
+            if ($targetUserId === (int) $user['id']) {
+                Response::validationError(['SolicitanteId' => ['Selecciona un usuario distinto a ti.']], 'La pestaña Terceros es para crear incidencias de otros usuarios.');
+                return;
+            }
+            $requesterId = $targetUserId;
+        }
+
         $upload = $this->storeUploadedFile($_FILES['Adjunto'] ?? null);
         if (isset($upload['error'])) {
             Response::validationError(['Adjunto' => [$upload['error']]], 'No se pudo adjuntar la evidencia.');
@@ -79,7 +126,7 @@ class IncidenciaController
 
         try {
             $result = $this->service->create(
-                (int) $user['id'],
+                $requesterId,
                 $data,
                 $upload
             );

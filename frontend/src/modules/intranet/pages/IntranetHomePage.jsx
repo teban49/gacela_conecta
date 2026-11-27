@@ -10,7 +10,7 @@ import DocumentLibraryPage from './DocumentLibraryPage';
 import BirthdaysSection from '../components/BirthdaysSection';
 import PdfViewerModal from '../components/PdfViewerModal';
 import { useAuth } from '../../../contexts/AuthContext';
-import { canViewQualityArea } from '../../../utils/roleAccess';
+import { canManageQualityArea, canViewQualityArea } from '../../../utils/roleAccess';
 
 const platformNames = ['GIS', 'PXP', 'FICS', 'Ofima', 'Frixo'];
 const manualCategories = ['Todos', 'GIS', 'FICS', 'PXP', 'Ofima'];
@@ -52,6 +52,45 @@ const routeTabs = {
   linksaplicativos: 'links',
   links: 'links',
 };
+const navigationSections = [
+  {
+    id: 'comunicacion',
+    label: 'Comunicación',
+    icon: Newspaper,
+    tabs: [{ id: 'noticias', label: 'Noticias y comunicados', icon: Newspaper }],
+  },
+  {
+    id: 'documentos',
+    label: 'Documentos',
+    icon: FileText,
+    tabs: [
+      { id: 'calidad', label: 'Gestión de Calidad', icon: FileText },
+      { id: 'formatos', label: 'Formatos', icon: FileText },
+      { id: 'documentacion', label: 'Documentación', icon: BookOpen },
+      { id: 'manuales', label: 'Manuales Técnicos', icon: BookOpen },
+    ],
+  },
+  {
+    id: 'organizacion',
+    label: 'Organización',
+    icon: Users,
+    tabs: [
+      { id: 'directorio', label: 'Directorio', icon: Users },
+      { id: 'cumpleanos', label: 'Cumpleaños', icon: Cake },
+      { id: 'organigrama', label: 'Organigrama Corporativo', icon: Network },
+    ],
+  },
+  {
+    id: 'recursos',
+    label: 'Recursos',
+    icon: BookOpen,
+    tabs: [
+      { id: 'pildoras', label: 'Píldoras de capacitación', icon: Video },
+      { id: 'links', label: 'Links Aplicativos', icon: ExternalLink },
+      { id: 'preguntas', label: 'Preguntas Frecuentes', icon: HelpCircle },
+    ],
+  },
+];
 
 const loadMediaCatalog = async (path) => {
   const response = await fetch(path);
@@ -66,8 +105,11 @@ export const IntranetHomePage = () => {
   const { hasPermission, hasRole, user } = useAuth();
   const canManageDocuments = hasRole('admin') && hasPermission('intranet.administrar_documentos');
   const canManageNews = hasPermission('intranet.administrar_noticias');
-  const canManageQuality = hasRole('admin');
+  const canManageQuality = (areaId) => canManageQualityArea(user, areaId);
   const [activeTab, setActiveTab] = useState(() => routeTabs[tab?.toLowerCase()] ?? 'noticias');
+  const activeNavigationSection = navigationSections.find((section) => (
+    section.tabs.some((sectionTab) => sectionTab.id === activeTab)
+  )) ?? navigationSections[0];
   const [activePillPlatform, setActivePillPlatform] = useState(platformNames[0]);
   const [activeManualCategory, setActiveManualCategory] = useState('Todos');
   const [selectedQualityCompany, setSelectedQualityCompany] = useState('');
@@ -489,36 +531,48 @@ export const IntranetHomePage = () => {
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="mt-6 flex flex-wrap gap-2 border-b border-slate-100 pb-3">
-          {[
-            { id: 'noticias', label: 'Noticias & Comunicados', icon: Newspaper },
-            { id: 'calidad', label: 'Gestión de Calidad', icon: FileText },
-            { id: 'formatos', label: 'Formatos', icon: FileText },
-            { id: 'documentacion', label: 'Documentación', icon: BookOpen },
-            { id: 'directorio', label: 'Directorio', icon: Users },
-            { id: 'cumpleanos', label: 'Cumpleaños', icon: Cake },
-            { id: 'organigrama', label: 'Organigrama Corporativo', icon: Network },
-            { id: 'manuales', label: 'Manuales Técnicos', icon: BookOpen },
-            { id: 'pildoras', label: 'Píldoras Capacitación', icon: Video },
-            { id: 'links', label: 'Links Aplicativos', icon: ExternalLink },
-            { id: 'preguntas', label: 'Preguntas Frecuentes', icon: HelpCircle },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold transition ${
-                  isActive ? 'bg-orange-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <Icon size={12} />
-                {tab.label}
-              </button>
-            );
-          })}
+        {/* Intranet navigation grouped by function */}
+        <div className="mt-6 space-y-3 border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap gap-2" aria-label="Secciones de Intranet">
+            {navigationSections.map((section) => {
+              const Icon = section.icon;
+              const isActive = activeNavigationSection.id === section.id;
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => setActiveTab(section.tabs[0].id)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+                    isActive ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <Icon size={16} />
+                  {section.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap gap-2" aria-label={`Opciones de ${activeNavigationSection.label}`}>
+            {activeNavigationSection.tabs.map((sectionTab) => {
+              const Icon = sectionTab.icon;
+              const isActive = activeTab === sectionTab.id;
+              return (
+                <button
+                  key={sectionTab.id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => setActiveTab(sectionTab.id)}
+                  className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition ${
+                    isActive ? 'border-orange-200 bg-orange-50 text-orange-800' : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon size={14} />
+                  {sectionTab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -603,7 +657,7 @@ export const IntranetHomePage = () => {
                   {qualityMessage}
                 </div>
               )}
-              {selectedQualityArea && canManageQuality && (
+              {selectedQualityArea && canManageQuality(selectedQualityArea) && (
                 <div>
                   <button
                     type="button"
@@ -662,7 +716,7 @@ export const IntranetHomePage = () => {
                           >
                             <Eye size={14} /> Ver
                           </button>
-                          {canManageQuality && (
+                          {canManageQuality(document.area) && (
                             <button
                               type="button"
                               onClick={() => handleDeleteQualityDocument(document)}

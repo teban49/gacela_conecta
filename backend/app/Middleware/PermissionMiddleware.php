@@ -48,6 +48,12 @@ class PermissionMiddleware
         return false;
     }
 
+    public static function isAdministrator(): bool
+    {
+        $user = Auth::user();
+        return $user !== null && (new self(''))->isAdmin($user);
+    }
+
     public static function check(string $permission): bool
     {
         $user = Auth::user();
